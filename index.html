@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice recorder</title>
+<meta name="claude:search" content="A simple voice recorder with Record, Play and Clear buttons. Recordings stay only in the open page and are erased with Clear or when the page closes.">
+<style>
+:root{color-scheme:light;--bg:#e8eef0;--ink:#15282e;--btn:#fff;--line:#b7c8cd;--rec:#c22f3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10191d;--ink:#e3eef1;--btn:#1b2a30;--line:#385058;--rec:#d9495a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10191d;--ink:#e3eef1;--btn:#1b2a30;--line:#385058;--rec:#d9495a}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,sans-serif}
+main{max-width:22rem;margin:0 auto;padding:3rem 1.25rem;text-align:center}
+h1{font-size:1.5rem}
+button{display:block;width:100%;margin:.75rem 0;padding:1.1rem;font:600 1.15rem system-ui,sans-serif;color:var(--ink);background:var(--btn);border:2px solid var(--line);border-radius:12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#rec.on{background:var(--rec);border-color:var(--rec);color:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>Voice recorder</h1>
+<p id="status" role="status">Press Record to start.</p>
+<button id="rec">Record</button>
+<button id="play" disabled>Play</button>
+<label style="display:block;padding:.5rem;cursor:pointer"><input type="checkbox" id="loop" style="width:1.2rem;height:1.2rem;vertical-align:-.2rem"> Play on loop</label>
+<button id="clear" disabled>Clear</button>
+</main>
+<script>
+const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),clr=$('clear');
+let clips=[],recorder=null,stream=null,player=null,session=0,busy=false;
+const say=t=>$('status').textContent=t;
+function ui(){
+  const on=!!recorder;
+  rec.textContent=on?'Stop recording':'Record';rec.classList.toggle('on',on);rec.disabled=busy;
+  play.disabled=on||busy||!clips.length;play.textContent=player?'Stop playing':'Play';clr.disabled=!on&&!busy&&!clips.length;
+}
+function stopPlay(){if(player){player.pause();player=null}}
+function release(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+const count=()=>clips.length+(clips.length===1?' recording':' recordings')+' saved.';
+rec.onclick=async()=>{
+  if(recorder){recorder.stop();return}
+  stopPlay();busy=true;const mine=session;ui();say('Waiting for the microphone…');
+  try{
+    if(!stream||!stream.active)stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(mine!==session)return;
+    const s=stream;
+    const r=new MediaRecorder(s),parts=[];
+    r.ondataavailable=e=>parts.push(e.data);
+    r.onstop=()=>{
+      if(mine!==session)return;
+      clips.push(URL.createObjectURL(new Blob(parts,{type:r.mimeType})));
+      recorder=null;ui();say(count());
+    };
+    r.start();recorder=r;busy=false;ui();say('Recording…');
+  }catch(e){
+    if(mine!==session)return;
+    busy=false;release();ui();
+    say('The microphone couldn’t be used. Check that it’s connected and allowed for this page.');
+  }
+};
+function playFrom(i){
+  if(i>=clips.length){
+    if($('loop').checked)i=0;
+    else{player=null;ui();say(count());return}
+  }
+  player=new Audio(clips[i]);
+  player.onended=()=>playFrom(i+1);
+  ui();say('Playing '+(i+1)+' of '+clips.length+'…');
+  const p=player;
+  p.play().catch(()=>{if(player===p){player=null;ui();say('Playback failed. Press Play to try again.')}});
+}
+play.onclick=()=>{
+  if(player){stopPlay();ui();say(count())}
+  else playFrom(0);
+};
+clr.onclick=()=>{
+  session++;stopPlay();
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+  recorder=null;busy=false;
+  clips.forEach(u=>URL.revokeObjectURL(u));clips=[];
+  ui();say('All recordings deleted. Press Record to start.');
+};
+</script>
+</body>
+</html>
