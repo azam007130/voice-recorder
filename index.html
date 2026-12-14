@@ -43,15 +43,15 @@ rec.onclick=async()=>{
   if(recorder){recorder.stop();return}
   stopPlay();busy=true;const mine=session;ui();say('Waiting for the microphone…');
   try{
-    if(!stream||!stream.active)stream=await navigator.mediaDevices.getUserMedia({audio:true});
-    if(mine!==session)return;
-    const s=stream;
+    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(mine!==session){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;
     const r=new MediaRecorder(s),parts=[];
     r.ondataavailable=e=>parts.push(e.data);
     r.onstop=()=>{
       if(mine!==session)return;
       clips.push(URL.createObjectURL(new Blob(parts,{type:r.mimeType})));
-      recorder=null;ui();say(count());
+      recorder=null;release();ui();say(count());
     };
     r.start();recorder=r;busy=false;ui();say('Recording…');
   }catch(e){
@@ -78,7 +78,7 @@ play.onclick=()=>{
 clr.onclick=()=>{
   session++;stopPlay();
   if(recorder&&recorder.state!=='inactive')recorder.stop();
-  recorder=null;busy=false;
+  recorder=null;busy=false;release();
   clips.forEach(u=>URL.revokeObjectURL(u));clips=[];
   ui();say('All recordings deleted. Press Record to start.');
 };
