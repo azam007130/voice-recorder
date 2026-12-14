@@ -2,29 +2,40 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link id="favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2a30'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23d9495a'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Voice recorder</title>
-<meta name="claude:search" content="A simple voice recorder with Record, Play and Clear buttons. Recordings stay only in the open page and are erased with Clear or when the page closes.">
+<title>Voice Studio</title>
+<meta name="claude:search" content="Voice Studio, a voice recorder with a waveform, timer, seek bar, keyboard shortcuts, Record, Play, Pause, 3-second skip, loop and Clear. A new recording replaces the previous one.">
 <style>
-:root{color-scheme:light;--bg:#e8eef0;--ink:#15282e;--btn:#fff;--line:#b7c8cd;--rec:#c22f3d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10191d;--ink:#e3eef1;--btn:#1b2a30;--line:#385058;--rec:#d9495a}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#10191d;--ink:#e3eef1;--btn:#1b2a30;--line:#385058;--rec:#d9495a}
-body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,sans-serif}
-main{max-width:22rem;margin:0 auto;padding:3rem 1.25rem;text-align:center}
-h1{font-size:1.5rem}
-button{display:block;width:100%;margin:.5rem 0;padding:.6rem .15rem;font:600 .8rem/1.3 system-ui,sans-serif;color:var(--ink);background:var(--btn);border:2px solid var(--line);border-radius:8px;cursor:pointer}
-.row{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
+:root{color-scheme:dark;--page:#0d1418;--card:#152026;--panel:#1b2930;--line:#2a3b43;--ink:#e8f0f2;--dim:#8ba1ab;--rec:#f43f5e;--wave:#2dd4bf;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;padding:.5rem;background:var(--page);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:39rem;margin:0 auto;padding:clamp(.8rem,5vw,2.25rem);background:var(--card);border:1px solid var(--line);border-radius:22px;text-align:center}
+h1{margin:0;text-align:left;font-size:1.8rem}
+.screen{margin:1.5rem 0;padding:1rem;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+canvas{display:block;width:100%;height:110px}
+#time{font-size:2.5rem;font-weight:700;font-variant-numeric:tabular-nums}
+#status{margin:0;color:var(--dim)}
+#seek{width:100%;margin:0}
+.times{display:flex;justify-content:space-between;color:var(--dim);margin:.5rem 0}
+.keys{color:var(--dim);font-size:.9rem;margin:.5rem 0 1.2rem}
+kbd{display:inline-block;padding:0 .5rem;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+button{display:block;width:100%;margin:.5rem 0;padding:.4rem .1rem;font:600 clamp(.65rem,2.8vw,.85rem)/1.3 system-ui,sans-serif;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:8px;cursor:pointer}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.3rem}
 .row button{min-height:3.25rem}
 #clear{width:8rem;margin:.5rem auto}
 button:disabled{opacity:.4;cursor:default}
-button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 #rec.on{background:var(--rec);border-color:var(--rec);color:#fff}
 </style>
 </head>
 <body>
 <main>
-<h1>Voice recorder</h1>
-<p id="status" role="status">Press Record to start.</p>
+<h1>Voice Studio</h1>
+<div class="screen"><canvas id="wave"></canvas><div id="time">00:00.0</div><p id="status" role="status">Press Record or hit R to start.</p></div>
+<input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
+<div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
+<p class="keys">Shortcuts: <kbd>R</kbd> Record · <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek 3s</p>
 <div class="row">
 <button id="rec">Record</button>
 <button id="play" disabled>Play</button>
@@ -36,7 +47,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <button id="clear" disabled>Clear</button>
 </main>
 <script>
-const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),pause=$('pause'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop');
+const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),pause=$('pause'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
+let began=0,ctx=null,an=null;
 const RATE=48000,player=new Audio();
 let clips=[],url='',recorder=null,stream=null,active=false,session=0,busy=false;
 const say=t=>$('status').textContent=t;
@@ -48,9 +60,10 @@ function ui(){
   pause.textContent=active&&player.paused?'Resume':'Pause';
   pause.disabled=back.disabled=fwd.disabled=!active;
   clr.disabled=!on&&!busy&&!clips.length;
+  seek.disabled=on||busy||!clips.length;
 }
 function stopPlay(){if(active){active=false;player.pause();player.currentTime=0}}
-function release(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function release(){if(ctx){ctx.close();ctx=an=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
 function toWav(list){
   const n=list.reduce((a,c)=>a+c.length,0),v=new DataView(new ArrayBuffer(44+n*2));
   const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
@@ -75,6 +88,7 @@ rec.onclick=async()=>{
     const s=await navigator.mediaDevices.getUserMedia({audio:true});
     if(mine!==session){s.getTracks().forEach(t=>t.stop());return}
     stream=s;
+    ctx=new AudioContext();an=ctx.createAnalyser();ctx.createMediaStreamSource(s).connect(an);
     const r=new MediaRecorder(s),parts=[];
     r.ondataavailable=e=>parts.push(e.data);
     r.onstop=async()=>{
@@ -91,7 +105,7 @@ rec.onclick=async()=>{
       }
       busy=false;ui();
     };
-    r.start();recorder=r;busy=false;ui();say('Recording…');
+    r.start();recorder=r;began=performance.now();busy=false;ui();say('Recording…');
   }catch(e){
     if(mine!==session)return;
     busy=false;release();ui();
@@ -107,7 +121,7 @@ function start(){
 }
 play.onclick=()=>{
   if(active){stopPlay();ui();say(count())}
-  else{active=true;player.currentTime=0;start();ui()}
+  else{active=true;if(player.ended)player.currentTime=0;start();ui()}
 };
 pause.onclick=()=>{
   if(player.paused)start();
@@ -126,8 +140,35 @@ clr.onclick=()=>{
   if(recorder&&recorder.state!=='inactive')recorder.stop();
   recorder=null;busy=false;release();
   clips=[];load();
-  ui();say('All recordings deleted. Press Record to start.');
+  ui();say('All recordings deleted. Press Record or hit R to start.');
 };
+seek.oninput=()=>{player.currentTime=+seek.value};
+document.onkeydown=e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='r'){if(!e.repeat)rec.click()}
+  else if(k===' '){e.preventDefault();document.activeElement.blur();if(!e.repeat)(active?pause:play).click()}
+  else if(k==='arrowleft'||k==='arrowright'){e.preventDefault();if(!seek.disabled)(k==='arrowleft'?back:fwd).onclick()}
+};
+const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+function frame(){
+  const w=cv.width=cv.clientWidth,h=cv.height=cv.clientHeight,g=cv.getContext('2d');
+  const d=clips.length?clips[0].length/RATE:0,t=d?player.currentTime:0;
+  const now=recorder?(performance.now()-began)/1000:t;
+  $('time').textContent=mmss(now)+'.'+Math.floor(now*10%10);
+  $('pos').textContent=mmss(t);$('dur').textContent=mmss(d);
+  seek.max=d||1;seek.value=t;
+  let data=clips[0];
+  if(an){data=new Float32Array(an.fftSize);an.getFloatTimeDomainData(data)}
+  g.fillStyle=getComputedStyle(cv).getPropertyValue(an?'--rec':data?'--wave':'--line');
+  if(!data)g.fillRect(0,h/2,w,2);
+  else for(let x=0,n=Math.max(1,Math.floor(data.length/w));x<w;x+=3){
+    let m=0;for(let i=x*n;i<(x+1)*n&&i<data.length;i+=Math.ceil(n/50))m=Math.max(m,Math.abs(data[i]));
+    g.fillRect(x,h/2-m*h/2,2,Math.max(2,m*h));
+  }
+  requestAnimationFrame(frame);
+}
+ui();frame();
 </script>
 </body>
 </html>
