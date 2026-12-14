@@ -12,7 +12,10 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.5 system-ui,sans-serif}
 main{max-width:22rem;margin:0 auto;padding:3rem 1.25rem;text-align:center}
 h1{font-size:1.5rem}
-button{display:block;width:100%;margin:.75rem 0;padding:1.1rem;font:600 1.15rem system-ui,sans-serif;color:var(--ink);background:var(--btn);border:2px solid var(--line);border-radius:12px;cursor:pointer}
+button{display:block;width:100%;margin:.5rem 0;padding:.6rem .15rem;font:600 .8rem/1.3 system-ui,sans-serif;color:var(--ink);background:var(--btn);border:2px solid var(--line);border-radius:8px;cursor:pointer}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem}
+.row button{min-height:3.25rem}
+#clear{width:8rem;margin:.5rem auto}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #rec.on{background:var(--rec);border-color:var(--rec);color:#fff}
@@ -22,23 +25,49 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 <main>
 <h1>Voice recorder</h1>
 <p id="status" role="status">Press Record to start.</p>
+<div class="row">
 <button id="rec">Record</button>
 <button id="play" disabled>Play</button>
+<button id="back" disabled>Back 3s</button>
+<button id="pause" disabled>Pause</button>
+<button id="fwd" disabled>Forward 3s</button>
+</div>
 <label style="display:block;padding:.5rem;cursor:pointer"><input type="checkbox" id="loop" style="width:1.2rem;height:1.2rem;vertical-align:-.2rem"> Play on loop</label>
 <button id="clear" disabled>Clear</button>
 </main>
 <script>
-const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),clr=$('clear');
-let clips=[],recorder=null,stream=null,player=null,session=0,busy=false;
+const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),pause=$('pause'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop');
+const RATE=48000,player=new Audio();
+let clips=[],url='',recorder=null,stream=null,active=false,session=0,busy=false;
 const say=t=>$('status').textContent=t;
+const count=()=>clips.length+(clips.length===1?' recording':' recordings')+' saved.';
 function ui(){
   const on=!!recorder;
   rec.textContent=on?'Stop recording':'Record';rec.classList.toggle('on',on);rec.disabled=busy;
-  play.disabled=on||busy||!clips.length;play.textContent=player?'Stop playing':'Play';clr.disabled=!on&&!busy&&!clips.length;
+  play.disabled=on||busy||!clips.length;play.textContent=active?'Stop playing':'Play';
+  pause.textContent=active&&player.paused?'Resume':'Pause';
+  pause.disabled=back.disabled=fwd.disabled=!active;
+  clr.disabled=!on&&!busy&&!clips.length;
 }
-function stopPlay(){if(player){player.pause();player=null}}
+function stopPlay(){if(active){active=false;player.pause();player.currentTime=0}}
 function release(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
-const count=()=>clips.length+(clips.length===1?' recording':' recordings')+' saved.';
+function toWav(list){
+  const n=list.reduce((a,c)=>a+c.length,0),v=new DataView(new ArrayBuffer(44+n*2));
+  const text=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  text(0,'RIFF');v.setUint32(4,36+n*2,true);text(8,'WAVEfmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  text(36,'data');v.setUint32(40,n*2,true);
+  let o=44;
+  for(const c of list)for(const x of c){v.setInt16(o,Math.max(-1,Math.min(1,x))*32767,true);o+=2}
+  return new Blob([v],{type:'audio/wav'});
+}
+function load(){
+  if(url)URL.revokeObjectURL(url);
+  url='';
+  if(clips.length){url=URL.createObjectURL(toWav(clips));player.src=url}
+  else{player.removeAttribute('src');player.load()}
+}
 rec.onclick=async()=>{
   if(recorder){recorder.stop();return}
   stopPlay();busy=true;const mine=session;ui();say('Waiting for the microphone…');
@@ -48,10 +77,19 @@ rec.onclick=async()=>{
     stream=s;
     const r=new MediaRecorder(s),parts=[];
     r.ondataavailable=e=>parts.push(e.data);
-    r.onstop=()=>{
+    r.onstop=async()=>{
       if(mine!==session)return;
-      clips.push(URL.createObjectURL(new Blob(parts,{type:r.mimeType})));
-      recorder=null;release();ui();say(count());
+      recorder=null;release();busy=true;ui();say('Saving…');
+      try{
+        const data=await new Blob(parts,{type:r.mimeType}).arrayBuffer();
+        const audio=await new OfflineAudioContext(1,1,RATE).decodeAudioData(data);
+        if(mine!==session)return;
+        clips=[audio.getChannelData(0)];load();say(count());
+      }catch(e){
+        if(mine!==session)return;
+        say('That recording couldn’t be saved. Please try again.');
+      }
+      busy=false;ui();
     };
     r.start();recorder=r;busy=false;ui();say('Recording…');
   }catch(e){
@@ -60,26 +98,34 @@ rec.onclick=async()=>{
     say('The microphone couldn’t be used. Check that it’s connected and allowed for this page.');
   }
 };
-function playFrom(i){
-  if(i>=clips.length){
-    if($('loop').checked)i=0;
-    else{player=null;ui();say(count());return}
-  }
-  player=new Audio(clips[i]);
-  player.onended=()=>playFrom(i+1);
-  ui();say('Playing '+(i+1)+' of '+clips.length+'…');
-  const p=player;
-  p.play().catch(()=>{if(player===p){player=null;ui();say('Playback failed. Press Play to try again.')}});
+function start(){
+  player.loop=loop.checked;
+  player.play().then(()=>{if(active){ui();say('Playing…')}}).catch(e=>{
+    if(e.name==='AbortError')return;
+    active=false;ui();say('Playback failed. Press Play to try again.');
+  });
 }
 play.onclick=()=>{
-  if(player){stopPlay();ui();say(count())}
-  else playFrom(0);
+  if(active){stopPlay();ui();say(count())}
+  else{active=true;player.currentTime=0;start();ui()}
 };
+pause.onclick=()=>{
+  if(player.paused)start();
+  else{player.pause();say('Paused.')}
+  ui();
+};
+back.onclick=()=>{player.currentTime=Math.max(0,player.currentTime-3)};
+fwd.onclick=()=>{
+  const t=player.currentTime+3,d=player.duration;
+  player.currentTime=loop.checked?t%d:Math.min(t,d);
+};
+loop.onchange=()=>{player.loop=loop.checked};
+player.onended=()=>{active=false;ui();say(count())};
 clr.onclick=()=>{
   session++;stopPlay();
   if(recorder&&recorder.state!=='inactive')recorder.stop();
   recorder=null;busy=false;release();
-  clips.forEach(u=>URL.revokeObjectURL(u));clips=[];
+  clips=[];load();
   ui();say('All recordings deleted. Press Record to start.');
 };
 </script>
