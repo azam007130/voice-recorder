@@ -2,7 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link id="favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231b2a30'/%3E%3Ccircle cx='32' cy='32' r='14' fill='%23d9495a'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Voice Studio</title>
 <meta name="claude:search" content="Voice Studio, a voice recorder with a waveform, timer, seek bar, keyboard shortcuts, Record, Play, Pause, 3-second skip, loop and Clear. A new recording replaces the previous one.">
@@ -37,9 +36,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
 <p class="keys">Shortcuts: <kbd>R</kbd> Record · <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek 3s</p>
 <div class="row">
-<button id="rec">Record</button>
-<button id="play" disabled>Play</button>
 <button id="back" disabled>Back 3s</button>
+<button id="play" disabled>Play</button>
+<button id="rec">Record</button>
 <button id="pause" disabled>Pause</button>
 <button id="fwd" disabled>Forward 3s</button>
 </div>
