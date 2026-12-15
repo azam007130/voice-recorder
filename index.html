@@ -31,10 +31,10 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <body>
 <main>
 <h1>Voice Studio</h1>
-<div class="screen"><canvas id="wave"></canvas><div id="time">00:00.0</div><p id="status" role="status">Press Record or hit R to start.</p></div>
+<div class="screen"><canvas id="wave"></canvas><div id="time">00:00.0</div><p id="status" role="status">Press Record or hit K to start.</p></div>
 <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
 <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
-<p class="keys">Shortcuts: <kbd>R</kbd> Record · <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> Seek 3s</p>
+<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>:</kbd> Loop</p>
 <div class="row">
 <button id="back" disabled>Back 3s</button>
 <button id="play" disabled>Play</button>
@@ -139,15 +139,16 @@ clr.onclick=()=>{
   if(recorder&&recorder.state!=='inactive')recorder.stop();
   recorder=null;busy=false;release();
   clips=[];load();
-  ui();say('All recordings deleted. Press Record or hit R to start.');
+  ui();say('All recordings deleted. Press Record or hit K to start.');
 };
 seek.oninput=()=>{player.currentTime=+seek.value};
 document.onkeydown=e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const k=e.key.toLowerCase();
-  if(k==='r'){if(!e.repeat)rec.click()}
-  else if(k===' '){e.preventDefault();document.activeElement.blur();if(!e.repeat)(active?pause:play).click()}
-  else if(k==='arrowleft'||k==='arrowright'){e.preventDefault();if(!seek.disabled)(k==='arrowleft'?back:fwd).onclick()}
+  if(k==='k'){if(!e.repeat)rec.click()}
+  else if(k==='j'){document.activeElement.blur();if(!e.repeat)(active?pause:play).click()}
+  else if(k==='h'||k==='l'){if(!seek.disabled)(k==='h'?back:fwd).onclick()}
+  else if(k===':'){if(!e.repeat){loop.checked=!loop.checked;loop.onchange()}}
 };
 const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 function frame(){
