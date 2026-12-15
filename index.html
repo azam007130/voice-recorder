@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <div class="screen"><canvas id="wave"></canvas><div id="time">00:00.0</div><p id="status" role="status">Press Record or hit K to start.</p></div>
 <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
 <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
-<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>:</kbd> Loop</p>
+<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>;</kbd> Loop</p>
 <div class="row">
 <button id="back" disabled>Back 3s</button>
 <button id="play" disabled>Play</button>
@@ -150,7 +150,7 @@ document.onkeydown=e=>{
   else if(k==='j'){document.activeElement.blur();if(!e.repeat)(active?pause:play).click()}
   else if(k==='h'||k==='l'){if(!seek.disabled)(k==='h'?back:fwd).onclick()}
   else if(k==='n'){if(!e.repeat)clr.click()}
-  else if(k===':'){if(!e.repeat){loop.checked=!loop.checked;loop.onchange()}}
+  else if(k===';'){if(!e.repeat){loop.checked=!loop.checked;loop.onchange()}}
 };
 const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 function frame(){
