@@ -17,6 +17,11 @@ h1{margin:0;text-align:left;font-size:1.3rem;line-height:1.2}
 h2{margin:0;font-size:1rem}
 .sec{display:flex;flex-direction:column;gap:.4rem;flex:1 1 0;min-height:0}
 .sec:first-of-type{flex-grow:.75}
+.sec-header{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.small-btn{width:auto;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 .5rem;font:600 1rem/1 system-ui,sans-serif;height:1.7rem;min-height:0;border:1px solid var(--line);border-radius:.4rem;background:var(--panel);color:var(--dim);cursor:pointer;white-space:nowrap}
+.small-btn:hover{border-color:var(--wave);color:var(--ink)}
+.small-btn[aria-pressed="true"]{background:var(--wave);border-color:var(--wave);color:#06201d}
+.small-btn:disabled{opacity:.4;cursor:default}
 .panel{position:relative;flex:1 1 0;min-height:2.5rem;background:var(--panel);border:1px solid var(--line);border-radius:.9rem}
 canvas{position:absolute;inset:.4rem;width:calc(100% - .8rem);height:calc(100% - .8rem)}
 .time{font-size:2.3rem;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
@@ -26,7 +31,7 @@ canvas{position:absolute;inset:.4rem;width:calc(100% - .8rem);height:calc(100% -
 .keys{color:var(--dim);font-size:.8rem;margin:0}
 kbd{display:inline-block;padding:0 .4rem;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 button{display:block;width:100%;margin:0;padding:.3rem 0;font:600 min(.95rem,2.55vw)/1.2 system-ui,sans-serif;white-space:nowrap;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:.6rem;cursor:pointer;min-height:2.8rem}
-.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.3rem}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
 .sbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
 .opts{display:flex;align-items:center;justify-content:center;gap:.6rem}
 .opts button{width:9rem}
@@ -40,10 +45,14 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <body>
 <main>
 <h1>Voice Studio</h1>
-<section class="sec"><h2>Record Sample</h2>
+<section class="sec">
+<div class="sec-header">
+  <h2>Record Sample</h2>
+  <button id="sUseMic" class="small-btn" aria-pressed="false">Use Mic</button>
+</div>
 <div class="panel"><canvas id="sWave"></canvas></div>
 <div id="sTime" class="time">00:00.0</div><p id="sStatus" class="msg" role="status">Press Record to start.</p>
-<div class="sbtns"><button id="sRec">Record</button><button id="sPlay" disabled>Play</button><button id="sLoop" aria-pressed="false">Loop</button><button id="sClear" disabled>Clear</button></div>
+<div class="sbtns"><button id="sRec">Record</button><button id="sPlay" disabled>Play/Pause</button><button id="sLoop" aria-pressed="false">Loop</button><button id="sClear" disabled>Clear</button></div>
 </section>
 <section class="sec">
 <div class="panel"><canvas id="wave"></canvas></div>
@@ -53,16 +62,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>;</kbd> Loop</p>
 <div class="row">
 <button id="back" disabled>Back 3s</button>
-<button id="play" disabled>Play</button>
+<button id="play" disabled>Play/Pause</button>
 <button id="rec">Record</button>
-<button id="pause" disabled>Pause</button>
 <button id="fwd" disabled>Forward 3s</button>
 </div>
 <div class="opts"><button id="loop" aria-pressed="false">Loop</button><button id="clear" disabled>Clear</button></div>
 </section>
 </main>
 <script>
-const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),pause=$('pause'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
+const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
 let began=0,ctx=null,an=null,loopOn=false,sLoopOn=false;
 const RATE=48000,player=new Audio();
 let clips=[],url='',recorder=null,stream=null,active=false,session=0,busy=false;
@@ -71,9 +79,9 @@ const count=()=>clips.length+(clips.length===1?' recording':' recordings')+' sav
 function ui(){
   const on=!!recorder;
   rec.textContent=on?'Stop recording':'Record';rec.classList.toggle('on',on);rec.disabled=busy||sBusy||!!sRec;
-  play.disabled=on||busy||!clips.length;play.textContent=active?'Stop playing':'Play';
-  pause.textContent=active&&player.paused?'Resume':'Pause';
-  pause.disabled=back.disabled=fwd.disabled=!active;
+  play.disabled=on||busy||!clips.length;
+  play.textContent=(active&&!player.paused)?'Pause':'Play/Pause';
+  back.disabled=fwd.disabled=!active;
   clr.disabled=!on&&!busy&&!clips.length;
   seek.disabled=on||busy||!clips.length;
   sUi();
@@ -101,7 +109,7 @@ rec.onclick=async()=>{
   if(recorder){recorder.stop();return}
   sStop();stopPlay();busy=true;const mine=session;ui();say('Waiting for the microphone…');
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    const s=await navigator.mediaDevices.getUserMedia({audio:{deviceId:'default'}}).catch(()=>navigator.mediaDevices.getUserMedia({audio:true}));
     if(mine!==session){s.getTracks().forEach(t=>t.stop());return}
     stream=s;
     ctx=new AudioContext();an=ctx.createAnalyser();ctx.createMediaStreamSource(s).connect(an);
@@ -132,17 +140,22 @@ function start(){
   player.loop=loopOn;
   player.play().then(()=>{if(active){ui();say('Playing…')}}).catch(e=>{
     if(e.name==='AbortError')return;
-    active=false;ui();say('Playback failed. Press Play to try again.');
+    active=false;ui();say('Playback failed. Press Play/Pause to try again.');
   });
 }
 play.onclick=()=>{
-  if(active){stopPlay();ui();say(count())}
-  else{sStop();active=true;if(player.ended)player.currentTime=0;start();ui()}
-};
-pause.onclick=()=>{
-  if(player.paused)start();
-  else{player.pause();say('Paused.')}
-  ui();
+  if(!clips.length)return;
+  if(active && !player.paused){
+    player.pause();
+    say('Paused.');
+    ui();
+  }else{
+    sStop();
+    active=true;
+    if(player.ended)player.currentTime=0;
+    start();
+    ui();
+  }
 };
 back.onclick=()=>{player.currentTime=Math.max(0,player.currentTime-3)};
 fwd.onclick=()=>{
@@ -150,7 +163,7 @@ fwd.onclick=()=>{
   player.currentTime=loopOn?t%d:Math.min(t,d);
 };
 loop.onclick=()=>{loopOn=!loopOn;player.loop=loopOn;loop.setAttribute('aria-pressed',loopOn);loop.closest('.sec').classList.toggle('looping',loopOn)};
-player.onended=()=>{active=false;ui();say(count())};
+player.onended=()=>{active=false;player.currentTime=0;ui();say(count())};
 clr.onclick=()=>{
   session++;stopPlay();
   if(recorder&&recorder.state!=='inactive')recorder.stop();
@@ -163,7 +176,7 @@ document.onkeydown=e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const k=e.key.toLowerCase();
   if(k==='k'){if(!e.repeat)rec.click()}
-  else if(k==='j'){document.activeElement.blur();if(!e.repeat)(active?pause:play).click()}
+  else if(k==='j'){document.activeElement.blur();if(!e.repeat)play.click()}
   else if(k==='h'||k==='l'){if(!seek.disabled)(k==='h'?back:fwd).onclick()}
   else if(k==='n'){if(!e.repeat)clr.click()}
   else if(k===';'){if(!e.repeat)loop.click()}
@@ -200,8 +213,10 @@ function sUi(){
   const on=!!sRec;
   $('sRec').textContent=on?'Stop recording':'Record';$('sRec').classList.toggle('on',on);
   $('sRec').disabled=sBusy||!!recorder||busy;
-  $('sPlay').disabled=on||sBusy||!sClip;$('sPlay').textContent=sActive?'Stop playing':'Play';
+  $('sPlay').disabled=on||sBusy||!sClip;
+  $('sPlay').textContent=(sActive&&!sPlayer.paused)?'Pause':'Play/Pause';
   $('sClear').disabled=!on&&!sBusy&&!sClip;
+  $('sUseMic').disabled=on||sBusy;
 }
 function sStop(){if(sActive){sActive=false;sPlayer.pause();sPlayer.currentTime=0}}
 function sRelease(){if(sCtx){sCtx.close();sCtx=sAn=null}if(sStream){sStream.getTracks().forEach(t=>t.stop());sStream=null}}
@@ -211,11 +226,34 @@ function sLoad(){
   if(sClip){sUrl=URL.createObjectURL(toWav([sClip]));sPlayer.src=sUrl}
   else{sPlayer.removeAttribute('src');sPlayer.load()}
 }
+$('sUseMic').onclick=()=>{
+  const wasPressed = $('sUseMic').getAttribute('aria-pressed') === 'true';
+  $('sUseMic').setAttribute('aria-pressed', !wasPressed);
+};
 $('sRec').onclick=async()=>{
   if(sRec){sRec.stop();return}
-  sStop();stopPlay();sBusy=true;const mine=sSession;ui();sSay('Waiting for the microphone…');
+  sStop();stopPlay();sBusy=true;const mine=sSession;ui();
+  const useMic = $('sUseMic').getAttribute('aria-pressed') === 'true';
+  sSay(useMic ? 'Waiting for the microphone…' : 'Waiting for system audio sharing…');
   try{
-    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    let s;
+    if(useMic){
+      s = await navigator.mediaDevices.getUserMedia({audio:{deviceId:'default'}}).catch(()=>navigator.mediaDevices.getUserMedia({audio:true}));
+    } else {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: "monitor", width: 1, height: 1, frameRate: 1 },
+        audio: { systemAudio: "include" }
+      }).catch(async () => {
+        return await navigator.mediaDevices.getDisplayMedia({video: true, audio: true});
+      });
+      displayStream.getVideoTracks().forEach(t => t.stop());
+      const audioTracks = displayStream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        displayStream.getTracks().forEach(t => t.stop());
+        throw new Error('No audio track shared');
+      }
+      s = new MediaStream(audioTracks);
+    }
     if(mine!==sSession){s.getTracks().forEach(t=>t.stop());return}
     sStream=s;
     sCtx=new AudioContext();sAn=sCtx.createAnalyser();sCtx.createMediaStreamSource(s).connect(sAn);
@@ -239,20 +277,33 @@ $('sRec').onclick=async()=>{
   }catch(e){
     if(mine!==sSession)return;
     sBusy=false;sRelease();ui();
-    sSay('The microphone couldn’t be used. Check that it’s connected and allowed for this page.');
+    if(useMic){
+      sSay('The microphone couldn’t be used. Check that it’s connected and allowed for this page.');
+    } else {
+      sSay('System audio could not be captured. Make sure to choose audio sharing when prompted.');
+    }
   }
 };
 $('sPlay').onclick=()=>{
-  if(sActive){sStop();ui();sSay('Sample saved.');return}
-  stopPlay();sActive=true;sPlayer.loop=sLoopOn;if(sPlayer.ended)sPlayer.currentTime=0;
-  sPlayer.play().then(()=>{if(sActive){ui();sSay('Playing…')}}).catch(e=>{
-    if(e.name==='AbortError')return;
-    sActive=false;ui();sSay('Playback failed. Press Play to try again.');
-  });
-  ui();
+  if(!sClip)return;
+  if(sActive && !sPlayer.paused){
+    sPlayer.pause();
+    sSay('Paused.');
+    ui();
+  }else{
+    stopPlay();
+    sActive=true;
+    sPlayer.loop=sLoopOn;
+    if(sPlayer.ended)sPlayer.currentTime=0;
+    sPlayer.play().then(()=>{if(sActive){ui();sSay('Playing…')}}).catch(e=>{
+      if(e.name==='AbortError')return;
+      sActive=false;ui();sSay('Playback failed. Press Play/Pause to try again.');
+    });
+    ui();
+  }
 };
 $('sLoop').onclick=()=>{sLoopOn=!sLoopOn;sPlayer.loop=sLoopOn;$('sLoop').setAttribute('aria-pressed',sLoopOn);$('sLoop').closest('.sec').classList.toggle('looping',sLoopOn)};
-sPlayer.onended=()=>{sActive=false;ui();sSay('Sample saved.')};
+sPlayer.onended=()=>{sActive=false;sPlayer.currentTime=0;ui();sSay('Sample saved.')};
 $('sClear').onclick=()=>{
   sSession++;sStop();
   if(sRec&&sRec.state!=='inactive')sRec.stop();
