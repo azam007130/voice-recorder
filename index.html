@@ -15,14 +15,13 @@ body{margin:0;padding:.5rem;background:var(--page);color:var(--ink);font:1rem/1.
 main{display:flex;flex-direction:column;gap:.6rem;height:100%;min-height:34rem;width:100%;max-width:40rem;margin:0 auto;padding:.9rem;background:var(--card);border:1px solid var(--line);border-radius:1.4rem;text-align:center}
 h1{margin:0;text-align:left;font-size:1.3rem;line-height:1.2}
 h2{margin:0;font-size:1rem}
-.sec{display:flex;flex-direction:column;gap:.4rem;flex:1 1 0;min-height:0}
-.sec:first-of-type{flex-grow:.75}
-.sec-header{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
-.small-btn{width:auto;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 .5rem;font:600 1rem/1 system-ui,sans-serif;height:1.7rem;min-height:0;border:1px solid var(--line);border-radius:.4rem;background:var(--panel);color:var(--dim);cursor:pointer;white-space:nowrap}
+.sec{display:flex;flex-direction:column;gap:.4rem;flex:0 0 auto}
+.sec-header{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:1.7rem}
+.small-btn{width:auto;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 .5rem;font:600 min(.95rem,2.55vw)/1 system-ui,sans-serif;height:1.7rem;min-height:0;border:1px solid var(--line);border-radius:.4rem;background:var(--panel);color:var(--dim);cursor:pointer;white-space:nowrap}
 .small-btn:hover{border-color:var(--wave);color:var(--ink)}
 .small-btn[aria-pressed="true"]{background:var(--wave);border-color:var(--wave);color:#06201d}
 .small-btn:disabled{opacity:.4;cursor:default}
-.panel{position:relative;flex:1 1 0;min-height:2.5rem;background:var(--panel);border:1px solid var(--line);border-radius:.9rem}
+.panel{position:relative;flex:none;height:var(--ph,6rem);background:var(--panel);border:1px solid var(--line);border-radius:.9rem}
 canvas{position:absolute;inset:.4rem;width:calc(100% - .8rem);height:calc(100% - .8rem)}
 .time{font-size:2.3rem;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
 .msg{margin:0;color:var(--dim);font-size:.9rem;line-height:1.2}
@@ -55,11 +54,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <div class="sbtns"><button id="sRec">Record</button><button id="sPlay" disabled>Play/Pause</button><button id="sLoop" aria-pressed="false">Loop</button><button id="sClear" disabled>Clear</button></div>
 </section>
 <section class="sec">
+<div class="sec-header"><h2>Record Voice</h2></div>
 <div class="panel"><canvas id="wave"></canvas></div>
 <div id="time" class="time">00:00.0</div><p id="status" class="msg" role="status">Press Record or hit K to start.</p>
 <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
 <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
-<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>;</kbd> Loop</p>
+<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>;</kbd> Loop · <kbd>U</kbd> Sample Rec · <kbd>I</kbd> Sample Clear</p>
 <div class="row">
 <button id="back" disabled>Back 3s</button>
 <button id="play" disabled>Play/Pause</button>
@@ -180,6 +180,8 @@ document.onkeydown=e=>{
   else if(k==='h'||k==='l'){if(!seek.disabled)(k==='h'?back:fwd).onclick()}
   else if(k==='n'){if(!e.repeat)clr.click()}
   else if(k===';'){if(!e.repeat)loop.click()}
+  else if(k==='u'){if(!e.repeat)$('sRec').click()}
+  else if(k==='i'){if(!e.repeat)$('sClear').click()}
 };
 const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 function drawWave(c,data,live){
@@ -207,6 +209,7 @@ function frame(){
 
 // ---- Record Sample section (one recording, own player)
 const sCv=$('sWave'),sPlayer=new Audio();
+let sysStream=null;
 let sClip=null,sUrl='',sRec=null,sStream=null,sCtx=null,sAn=null,sBegan=0,sActive=false,sSession=0,sBusy=false;
 const sSay=t=>$('sStatus').textContent=t;
 function sUi(){
@@ -219,7 +222,7 @@ function sUi(){
   $('sUseMic').disabled=on||sBusy;
 }
 function sStop(){if(sActive){sActive=false;sPlayer.pause();sPlayer.currentTime=0}}
-function sRelease(){if(sCtx){sCtx.close();sCtx=sAn=null}if(sStream){sStream.getTracks().forEach(t=>t.stop());sStream=null}}
+function sRelease(){if(sCtx){sCtx.close();sCtx=sAn=null}if(sStream){if(sStream!==sysStream)sStream.getTracks().forEach(t=>t.stop());sStream=null}}
 function sLoad(){
   if(sUrl)URL.revokeObjectURL(sUrl);
   sUrl='';
@@ -240,6 +243,8 @@ $('sRec').onclick=async()=>{
     if(useMic){
       s = await navigator.mediaDevices.getUserMedia({audio:{deviceId:'default'}}).catch(()=>navigator.mediaDevices.getUserMedia({audio:true}));
     } else {
+      if(sysStream&&sysStream.getAudioTracks().some(t=>t.readyState==='live'))s=sysStream;
+      else{
       const displayStream = await navigator.mediaDevices.getDisplayMedia({
         video: { displaySurface: "monitor", width: 1, height: 1, frameRate: 1 },
         audio: { systemAudio: "include" }
@@ -253,8 +258,11 @@ $('sRec').onclick=async()=>{
         throw new Error('No audio track shared');
       }
       s = new MediaStream(audioTracks);
+      sysStream = s;
+      audioTracks.forEach(t => t.addEventListener('ended', () => { if(sysStream === s) sysStream = null; }));
+      }
     }
-    if(mine!==sSession){s.getTracks().forEach(t=>t.stop());return}
+    if(mine!==sSession){if(s!==sysStream)s.getTracks().forEach(t=>t.stop());return}
     sStream=s;
     sCtx=new AudioContext();sAn=sCtx.createAnalyser();sCtx.createMediaStreamSource(s).connect(sAn);
     const r=new MediaRecorder(s),parts=[];
@@ -310,6 +318,19 @@ $('sClear').onclick=()=>{
   sRec=null;sBusy=false;sRelease();
   sClip=null;sLoad();ui();sSay('Sample deleted. Press Record to start.');
 };
+const mainEl=document.querySelector('main');
+function fit(){
+  const r=document.documentElement,cs=getComputedStyle(mainEl);
+  r.style.setProperty('--ph','0px');
+  const kids=[...mainEl.children],gap=parseFloat(cs.rowGap)||0;
+  const used=kids.reduce((a,k)=>a+k.offsetHeight,0)+gap*(kids.length-1);
+  const inner=mainEl.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  r.style.setProperty('--ph',Math.max(2.5*parseFloat(getComputedStyle(r).fontSize),(inner-used)/2)+'px');
+}
+addEventListener('resize',fit);
+new MutationObserver(fit).observe($('status'),{childList:true,characterData:true,subtree:true});
+new MutationObserver(fit).observe($('sStatus'),{childList:true,characterData:true,subtree:true});
+fit();
 ui();frame();
 </script>
 </body>
