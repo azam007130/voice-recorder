@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Voice Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1418">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Voice Studio, a voice recorder with a main recording and a separate sample recording, each with a waveform and timer. Record, play, pause, skip 3 seconds, loop and clear. Fits any screen without scrolling.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%230d1418'/><g fill='%232dd4bf'><rect x='10' y='26' width='6' height='12' rx='3'/><rect x='20' y='18' width='6' height='28' rx='3'/><rect x='38' y='14' width='6' height='36' rx='3'/><rect x='48' y='24' width='6' height='16' rx='3'/></g><rect x='29' y='8' width='6' height='48' rx='3' fill='%23f43f5e'/></svg>">
 <style>
@@ -332,6 +335,7 @@ new MutationObserver(fit).observe($('status'),{childList:true,characterData:true
 new MutationObserver(fit).observe($('sStatus'),{childList:true,characterData:true,subtree:true});
 fit();
 ui();frame();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
 </html>
