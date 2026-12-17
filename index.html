@@ -30,14 +30,11 @@ canvas{position:absolute;inset:.4rem;width:calc(100% - .8rem);height:calc(100% -
 .msg{margin:0;color:var(--dim);font-size:.9rem;line-height:1.2}
 #seek{width:100%;margin:0}
 .times{display:flex;justify-content:space-between;color:var(--dim);font-size:.9rem}
-.keys{color:var(--dim);font-size:.8rem;margin:0}
+.keys{color:var(--dim);font-size:.8rem;line-height:1.7;margin:0;padding:.45rem .6rem;background:var(--panel);border:1px solid var(--line);border-radius:.7rem}
 kbd{display:inline-block;padding:0 .4rem;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 button{display:block;width:100%;margin:0;padding:.3rem 0;font:600 min(.95rem,2.55vw)/1.2 system-ui,sans-serif;white-space:nowrap;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-radius:.6rem;cursor:pointer;min-height:2.8rem}
-.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem}
 .sbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
-.opts{display:flex;align-items:center;justify-content:center;gap:.6rem}
-.opts button{width:9rem}
-#clear{width:8rem}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 .sec button[aria-pressed="true"]{background:var(--wave);border-color:var(--wave);color:#06201d}
@@ -62,18 +59,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <div id="time" class="time">00:00.0</div><p id="status" class="msg" role="status">Press Record or hit K to start.</p>
 <input type="range" id="seek" min="0" max="1" step="0.01" value="0" aria-label="Position" disabled>
 <div class="times"><span id="pos">00:00</span><span id="dur">00:00</span></div>
-<p class="keys">Shortcuts: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>H</kbd>/<kbd>L</kbd> Seek 3s · <kbd>N</kbd> Clear · <kbd>;</kbd> Loop · <kbd>U</kbd> Sample Rec · <kbd>I</kbd> Sample Clear</p>
-<div class="row">
-<button id="back" disabled>Back 3s</button>
-<button id="play" disabled>Play/Pause</button>
-<button id="rec">Record</button>
-<button id="fwd" disabled>Forward 3s</button>
-</div>
-<div class="opts"><button id="loop" aria-pressed="false">Loop</button><button id="clear" disabled>Clear</button></div>
+<div class="sbtns"><button id="rec">Record</button><button id="play" disabled>Play/Pause</button><button id="loop" aria-pressed="false">Loop</button><button id="clear" disabled>Clear</button></div>
+<p class="keys">Voice: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>L</kbd> Clear · <kbd>;</kbd> Loop<br>Sample: <kbd>I</kbd> Record · <kbd>U</kbd> Play/Pause · <kbd>O</kbd> Clear · <kbd>P</kbd> Loop</p>
 </section>
 </main>
 <script>
-const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),back=$('back'),fwd=$('fwd'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
+const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
 let began=0,ctx=null,an=null,loopOn=false,sLoopOn=false;
 const RATE=48000,player=new Audio();
 let clips=[],url='',recorder=null,stream=null,active=false,session=0,busy=false;
@@ -84,7 +75,6 @@ function ui(){
   rec.textContent=on?'Stop recording':'Record';rec.classList.toggle('on',on);rec.disabled=busy||sBusy||!!sRec;
   play.disabled=on||busy||!clips.length;
   play.textContent=(active&&!player.paused)?'Pause':'Play/Pause';
-  back.disabled=fwd.disabled=!active;
   clr.disabled=!on&&!busy&&!clips.length;
   seek.disabled=on||busy||!clips.length;
   sUi();
@@ -160,11 +150,6 @@ play.onclick=()=>{
     ui();
   }
 };
-back.onclick=()=>{player.currentTime=Math.max(0,player.currentTime-3)};
-fwd.onclick=()=>{
-  const t=player.currentTime+3,d=player.duration;
-  player.currentTime=loopOn?t%d:Math.min(t,d);
-};
 loop.onclick=()=>{loopOn=!loopOn;player.loop=loopOn;loop.setAttribute('aria-pressed',loopOn);loop.closest('.sec').classList.toggle('looping',loopOn)};
 player.onended=()=>{active=false;player.currentTime=0;ui();say(count())};
 clr.onclick=()=>{
@@ -180,11 +165,12 @@ document.onkeydown=e=>{
   const k=e.key.toLowerCase();
   if(k==='k'){if(!e.repeat)rec.click()}
   else if(k==='j'){document.activeElement.blur();if(!e.repeat)play.click()}
-  else if(k==='h'||k==='l'){if(!seek.disabled)(k==='h'?back:fwd).onclick()}
-  else if(k==='n'){if(!e.repeat)clr.click()}
+  else if(k==='l'){if(!e.repeat)clr.click()}
   else if(k===';'){if(!e.repeat)loop.click()}
-  else if(k==='u'){if(!e.repeat)$('sRec').click()}
-  else if(k==='i'){if(!e.repeat)$('sClear').click()}
+  else if(k==='i'){if(!e.repeat)$('sRec').click()}
+  else if(k==='u'){document.activeElement.blur();if(!e.repeat)$('sPlay').click()}
+  else if(k==='o'){if(!e.repeat)$('sClear').click()}
+  else if(k==='p'){if(!e.repeat)$('sLoop').click()}
 };
 const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 function drawWave(c,data,live){
