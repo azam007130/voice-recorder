@@ -21,6 +21,8 @@ h2{margin:0;font-size:1rem}
 .sec{display:flex;flex-direction:column;gap:.4rem;flex:0 0 auto}
 .sec-header{display:flex;justify-content:space-between;align-items:center;gap:.5rem;min-height:1.7rem}
 .small-btn{width:auto;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:0 .5rem;font:600 min(.95rem,2.55vw)/1 system-ui,sans-serif;height:1.7rem;min-height:0;border:1px solid var(--line);border-radius:.4rem;background:var(--panel);color:var(--dim);cursor:pointer;white-space:nowrap}
+.hbtns{display:flex;gap:.4rem}
+#sSpeed{min-width:2.8rem}
 .small-btn:hover{border-color:var(--wave);color:var(--ink)}
 .small-btn[aria-pressed="true"]{background:var(--wave);border-color:var(--wave);color:#06201d}
 .small-btn:disabled{opacity:.4;cursor:default}
@@ -47,7 +49,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <section class="sec">
 <div class="sec-header">
   <h2>Record Sample</h2>
-  <button id="sUseMic" class="small-btn" aria-pressed="false">Use Mic</button>
+  <div class="hbtns"><button id="sKeyBtn" class="small-btn" aria-pressed="true">Ctrl+Shift+K</button><button id="sSpeed" class="small-btn" aria-label="Playback speed">1x</button><button id="sUseMic" class="small-btn" aria-pressed="false">Use Mic</button></div>
 </div>
 <div class="panel"><canvas id="sWave"></canvas></div>
 <div id="sTime" class="time">00:00.0</div><p id="sStatus" class="msg" role="status">Press Record to start.</p>
@@ -159,6 +161,14 @@ clr.onclick=()=>{
   ui();say('All recordings deleted. Press Record or hit K to start.');
 };
 seek.oninput=()=>{player.currentTime=+seek.value};
+let sGlobalKey=true;
+$('sKeyBtn').onclick=()=>{sGlobalKey=!sGlobalKey;$('sKeyBtn').setAttribute('aria-pressed',sGlobalKey)};
+addEventListener('keydown',e=>{
+  if(sGlobalKey&&e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyK'){
+    e.preventDefault();e.stopPropagation();
+    if(!e.repeat)$('sRec').click();
+  }
+},true);
 document.onkeydown=e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const k=e.key.toLowerCase();
@@ -304,6 +314,13 @@ $('sClear').onclick=()=>{
   if(sRec&&sRec.state!=='inactive')sRec.stop();
   sRec=null;sBusy=false;sRelease();
   sClip=null;sLoad();ui();sSay('Sample deleted. Press Record to start.');
+};
+const SPEEDS=[0.5,1,2];let sSpeedI=1;
+$('sSpeed').onclick=()=>{
+  sSpeedI=(sSpeedI+1)%SPEEDS.length;
+  const r=SPEEDS[sSpeedI];
+  sPlayer.defaultPlaybackRate=r;sPlayer.playbackRate=r;
+  $('sSpeed').textContent=r+'x';
 };
 const mainEl=document.querySelector('main');
 function fit(){
