@@ -143,7 +143,6 @@ play.onclick=()=>{
     say('Paused.');
     ui();
   }else{
-    sStop();
     active=true;
     if(player.ended)player.currentTime=0;
     start();
@@ -288,7 +287,6 @@ $('sPlay').onclick=()=>{
     sSay('Paused.');
     ui();
   }else{
-    stopPlay();
     sActive=true;
     sPlayer.loop=sLoopOn;
     if(sPlayer.ended)sPlayer.currentTime=0;
