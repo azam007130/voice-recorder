@@ -38,6 +38,8 @@ button{display:block;width:100%;margin:0;padding:.3rem 0;font:600 min(.95rem,2.5
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem}
 .sbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
 button:disabled{opacity:.4;cursor:default}
+#sWave{cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.credit{margin:0;text-align:center;color:var(--dim);font:500 .75rem/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.01em}
 button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 .sec button[aria-pressed="true"]{background:var(--wave);border-color:var(--wave);color:#06201d}
 #rec.on,#sRec.on{background:var(--rec);border-color:var(--rec);color:#fff}
@@ -64,6 +66,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--wave)}
 <div class="sbtns"><button id="rec">Record</button><button id="play" disabled>Play/Pause</button><button id="loop" aria-pressed="false">Loop</button><button id="clear" disabled>Clear</button></div>
 <p class="keys">Voice: <kbd>K</kbd> Record · <kbd>J</kbd> Play/Pause · <kbd>L</kbd> Clear · <kbd>;</kbd> Loop<br>Sample: <kbd>I</kbd> Record · <kbd>U</kbd> Play/Pause · <kbd>O</kbd> Clear · <kbd>P</kbd> Loop</p>
 </section>
+<footer class="credit">Created by Azam using Claude.ai · <span id="yr">2026</span></footer>
 </main>
 <script>
 const $=id=>document.getElementById(id),rec=$('rec'),play=$('play'),clr=$('clear'),loop=$('loop'),seek=$('seek'),cv=$('wave');
@@ -170,6 +173,7 @@ addEventListener('keydown',e=>{
   }
 },true);
 document.onkeydown=e=>{
+  if(e.target.tagName==='INPUT'&&e.target.type==='text')return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const k=e.key.toLowerCase();
   if(k==='k'){if(!e.repeat)rec.click()}
@@ -199,9 +203,10 @@ function frame(){
   $('pos').textContent=mmss(t);$('dur').textContent=mmss(d);
   seek.max=d||1;seek.value=t;
   drawWave(cv,liveOr(an,clips[0]),!!an);
-  const st=sClip?sPlayer.currentTime:0;
+  const sr=sRange(),st=sClip?Math.max(0,sPlayer.currentTime-sr.a):0;sCheckEnd();
   $('sTime').textContent=clock(sRec?(performance.now()-sBegan)/1000:st);
   drawWave(sCv,liveOr(sAn,sClip),!!sAn);
+  if(sClip&&!sAn)drawCrop();
   requestAnimationFrame(frame);
 }
 
@@ -219,7 +224,7 @@ function sUi(){
   $('sClear').disabled=!on&&!sBusy&&!sClip;
   $('sUseMic').disabled=on||sBusy;
 }
-function sStop(){if(sActive){sActive=false;sPlayer.pause();sPlayer.currentTime=0}}
+function sStop(){if(sActive){sActive=false;sPlayer.pause();sPlayer.currentTime=sRange().a}}
 function sRelease(){if(sCtx){sCtx.close();sCtx=sAn=null}if(sStream){if(sStream!==sysStream)sStream.getTracks().forEach(t=>t.stop());sStream=null}}
 function sLoad(){
   if(sUrl)URL.revokeObjectURL(sUrl);
@@ -272,7 +277,7 @@ $('sRec').onclick=async()=>{
         const data=await new Blob(parts,{type:r.mimeType}).arrayBuffer();
         const audio=await new OfflineAudioContext(1,1,RATE).decodeAudioData(data);
         if(mine!==sSession)return;
-        sClip=audio.getChannelData(0);sLoad();sSay('Sample saved.');
+        sClip=audio.getChannelData(0);sLoad();sCropReset();sSay(S_READY);
       }catch(e){
         if(mine!==sSession)return;
         sSay('That recording couldn’t be saved. Please try again.');
@@ -298,8 +303,8 @@ $('sPlay').onclick=()=>{
     ui();
   }else{
     sActive=true;
-    sPlayer.loop=sLoopOn;
-    if(sPlayer.ended)sPlayer.currentTime=0;
+    sPlayer.loop=sLoopOn&&!sCropOn();
+    {const r=sRange();if(sPlayer.ended||sPlayer.currentTime<r.a||sPlayer.currentTime>=r.b-0.02)sPlayer.currentTime=r.a}
     sPlayer.play().then(()=>{if(sActive){ui();sSay('Playing…')}}).catch(e=>{
       if(e.name==='AbortError')return;
       sActive=false;ui();sSay('Playback failed. Press Play/Pause to try again.');
@@ -307,14 +312,77 @@ $('sPlay').onclick=()=>{
     ui();
   }
 };
-$('sLoop').onclick=()=>{sLoopOn=!sLoopOn;sPlayer.loop=sLoopOn;$('sLoop').setAttribute('aria-pressed',sLoopOn);$('sLoop').closest('.sec').classList.toggle('looping',sLoopOn)};
-sPlayer.onended=()=>{sActive=false;sPlayer.currentTime=0;ui();sSay('Sample saved.')};
+$('sLoop').onclick=()=>{sLoopOn=!sLoopOn;sPlayer.loop=sLoopOn&&!sCropOn();$('sLoop').setAttribute('aria-pressed',sLoopOn);$('sLoop').closest('.sec').classList.toggle('looping',sLoopOn)};
+sPlayer.onended=()=>{
+  if(sActive&&sLoopOn&&sCropOn()){sPlayer.currentTime=sRange().a;sPlayer.play().catch(()=>{});return}
+  sActive=false;sPlayer.currentTime=sRange().a;ui();sSay(S_READY);
+};
 $('sClear').onclick=()=>{
   sSession++;sStop();
   if(sRec&&sRec.state!=='inactive')sRec.stop();
   sRec=null;sBusy=false;sRelease();
-  sClip=null;sLoad();ui();sSay('Sample deleted. Press Record to start.');
+  sClip=null;sLoad();sCropReset();ui();sSay('Sample deleted. Press Record to start.');
 };
+// ---- Start / End points for the sample: tap or click the waveform
+const S_READY='Tap waveform to set Start/End · double-tap to clear';
+let sStartT=null,sEndT=null,sDrag=null;
+const sDur=()=>sClip?sClip.length/RATE:0;
+function sRange(){
+  const d=sDur(),a=sStartT==null?0:sStartT,b=sEndT==null?d:Math.min(sEndT,d);
+  return(d>0&&a<b&&a<d)?{a,b,valid:true}:{a:0,b:d,valid:false};
+}
+const sCropOn=()=>(sStartT!=null||sEndT!=null)&&sRange().valid;
+function sMarksChanged(){
+  sPlayer.loop=sLoopOn&&!sCropOn();
+  if(sClip){const r=sRange();if(!sActive||sPlayer.currentTime<r.a||sPlayer.currentTime>=r.b)sPlayer.currentTime=r.a}
+}
+function sCropReset(){sStartT=sEndT=null;sDrag=null;sPlayer.loop=sLoopOn}
+function sCheckEnd(){
+  if(!sActive||sPlayer.paused||!sCropOn())return;
+  const r=sRange();
+  if(sPlayer.currentTime>=r.b-0.015){
+    if(sLoopOn)sPlayer.currentTime=r.a;
+    else{sPlayer.pause();sActive=false;sPlayer.currentTime=r.a;ui();sSay(S_READY)}
+  }
+}
+sPlayer.addEventListener('timeupdate',sCheckEnd);
+function drawCrop(){
+  const d=sDur();
+  if(!d||(sStartT==null&&sEndT==null))return;
+  const r=sRange(),w=sCv.width,h=sCv.height,g=sCv.getContext('2d');
+  const xs=(sStartT==null?0:sStartT)/d*w,xe=(sEndT==null?d:Math.min(sEndT,d))/d*w;
+  if(r.valid){g.fillStyle='rgba(13,20,24,.62)';g.fillRect(0,0,xs,h);g.fillRect(xe,0,w-xe,h)}
+  const mark=(x,c)=>{g.fillStyle=c;g.fillRect(Math.min(w-2,Math.max(0,x-1)),0,2,h);g.beginPath();g.arc(Math.min(w-5,Math.max(5,x)),5,5,0,7);g.fill()};
+  if(sStartT!=null)mark(xs,'#e8f0f2');
+  if(sEndT!=null&&sEndT<d)mark(xe,'#fbbf24');
+}
+const sTimeAt=ev=>{const r=sCv.getBoundingClientRect();return Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width))*sDur()};
+function sMove(t){
+  const d=sDur(),MIN=0.03;
+  if(sDrag==='s')sStartT=Math.max(0,Math.min(t,(sEndT==null?d:sEndT)-MIN));
+  else if(sDrag==='e')sEndT=Math.min(d,Math.max(t,(sStartT==null?0:sStartT)+MIN));
+  sMarksChanged();
+}
+sCv.addEventListener('pointerdown',ev=>{
+  if(!sClip||sRec||sBusy)return;
+  ev.preventDefault();
+  const d=sDur(),t=sTimeAt(ev),tol=14/sCv.getBoundingClientRect().width*d;
+  const near=m=>m!=null&&Math.abs(m-t)<=tol;
+  if(near(sStartT)&&(!near(sEndT)||Math.abs(sStartT-t)<=Math.abs(sEndT-t)))sDrag='s';
+  else if(near(sEndT))sDrag='e';
+  else if(sStartT==null&&sEndT==null)sDrag='s';
+  else if(sEndT==null){if(t<sStartT){sEndT=sStartT;sStartT=t;sDrag='s'}else sDrag='e'}
+  else if(sStartT==null)sDrag=t<sEndT?'s':'e';
+  else sDrag=Math.abs(t-sStartT)<=Math.abs(t-sEndT)?'s':'e';
+  sCv.setPointerCapture(ev.pointerId);
+  sMove(t);
+});
+sCv.addEventListener('pointermove',ev=>{if(sDrag)sMove(sTimeAt(ev))});
+const sUp=()=>{sDrag=null};
+sCv.addEventListener('pointerup',sUp);sCv.addEventListener('pointercancel',sUp);
+sCv.addEventListener('dblclick',()=>{if(sClip&&!sRec){sStartT=sEndT=null;sDrag=null;sMarksChanged()}});
+$('yr').textContent=new Date().getFullYear();
+
 const SPEEDS=[0.5,1,2];let sSpeedI=1;
 $('sSpeed').onclick=()=>{
   sSpeedI=(sSpeedI+1)%SPEEDS.length;
